@@ -12,8 +12,9 @@ source("R/segment.R")
 source("R/panel.R")
 source("R/robust.R")
 source("R/intervals.R")
+suppressPackageStartupMessages(library(ggplot2))
 
-for (d in c(config$tables_dir, config$results_dir)) {
+for (d in c(config$figures_dir, config$tables_dir, config$results_dir)) {
   dir.create(d, recursive = TRUE, showWarnings = FALSE)
 }
 bills <- load_bills(config$data_path)
@@ -152,6 +153,56 @@ stopifnot(nrow(dec) == length(unique(bills$site)), !anyNA(dec[c("forecast", "lo9
           all(dec$lo95 <= dec$lo80 & dec$lo80 <= dec$forecast & dec$forecast <= dec$hi80 &
                 dec$hi80 <= dec$hi95))
 
+# ---- Figure: intervals of four sites ------------------------------------------
+# Sites picked by rule: the seasonal big site, the ordinary reliable site with
+# the median interval width in December, the ordinary site with the widest one
+# and the site with two scenarios whose scenarios differ most.
+iv_kept <- iv[iv$construction == construction, ]
+ord <- dec[dec$class != "big", ]
+width <- ord$hi95 / ord$lo95
+rel <- ord[!ord$unreliable, ]
+rel_width <- rel$hi95 / rel$lo95
+amb <- ord[!is.na(ord$scenario_temporary), ]
+figure_sites <- c(
+  seasonal = config$arima_season_sites,
+  typical = rel$site[which.min(abs(rel_width - stats::median(rel_width)))],
+  widest = ord$site[which.max(width)],
+  ambiguous = amb$site[which.max(abs(log(amb$scenario_temporary / amb$scenario_lasting)))]
+)
+stopifnot(!anyDuplicated(figure_sites))
+band <- function(l) {
+  w <- iv_kept[iv_kept$level == l & iv_kept$site %in% figure_sites, c("site", "month", "lo", "hi")]
+  setNames(w, c("site", "month", paste0(c("lo", "hi"), round(100 * l))))
+}
+fig_iv <- merge(merge(band(0.8), band(0.95), by = c("site", "month")),
+                ts[c("site", "month", "forecast", "billed")], by = c("site", "month"))
+fig_dec <- transform(dec[dec$site %in% figure_sites, c("site", "forecast", "lo80", "hi80", "lo95", "hi95")],
+                     month = target, billed = NA)
+fig_iv <- rbind(fig_iv[names(fig_dec)], fig_dec)
+fig_iv$outside <- !is.na(fig_iv$billed) & (fig_iv$billed < fig_iv$lo95 | fig_iv$billed > fig_iv$hi95)
+hist <- bills[bills$site %in% figure_sites & bills$month >= add_months(config$test_start, -12), ]
+lab <- function(s) factor(s, levels = figure_sites)
+hist$site <- lab(hist$site)
+fig_iv$site <- lab(fig_iv$site)
+p <- ggplot(mapping = aes(month)) +
+  geom_line(data = hist, aes(y = kwh), colour = "grey40") +
+  geom_point(data = hist[hist$month < config$test_start, ], aes(y = kwh), size = 0.8, colour = "grey40") +
+  geom_linerange(data = fig_iv, aes(ymin = lo95, ymax = hi95), colour = "#9ecae1", linewidth = 2.2) +
+  geom_linerange(data = fig_iv, aes(ymin = lo80, ymax = hi80), colour = "#3182bd", linewidth = 2.2) +
+  geom_point(data = fig_iv, aes(y = forecast), shape = 95, size = 5, colour = "#08306b") +
+  geom_point(data = fig_iv[!is.na(fig_iv$billed), ], aes(y = billed, colour = outside), size = 1.6) +
+  scale_colour_manual(values = c(`FALSE` = "black", `TRUE` = "firebrick"),
+                      labels = c("facture dans l'intervalle à 95 %", "facture hors de l'intervalle à 95 %"),
+                      name = NULL) +
+  scale_y_continuous(labels = scales::label_number(big.mark = " ")) +
+  scale_x_date(date_breaks = "6 months", date_labels = "%m/%Y") +
+  facet_wrap(~site, ncol = 2, scales = "free_y") +
+  labs(x = NULL, y = "kWh facturés") +
+  theme_minimal(base_size = 10) +
+  theme(legend.position = "bottom")
+ggsave(file.path(config$figures_dir, "forecast_intervals.png"), p, width = 7, height = 5.5,
+       dpi = 300, bg = "white")
+
 # Conclusion (test months read once): ordinary sites MASE 1.16 for the
 # strategy and the per-day naive (0.95 in validation); big sites, auto.arima
 # 1.05 against 0.94 for the naive, its validation gain did not hold.
@@ -183,7 +234,10 @@ results <- list(
   flag_mase = merge(flag_mase, setNames(flag_n, c("flagged", "n")), by = "flagged"),
   criterion_mase = criterion_mase,
   noise_threshold = stats::quantile(noise[!names(noise) %in% big], config$reliability_noise_quantile),
-  december = dec
+  december = dec,
+  test_intervals = iv_kept,
+  figure_sites = figure_sites,
+  figure_iv = fig_iv
 )
 saveRDS(results, file.path(config$results_dir, "forecast.rds"))
 cat("Forecast written to", config$output_dir, "\n")

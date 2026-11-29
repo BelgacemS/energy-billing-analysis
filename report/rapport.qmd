@@ -1,6 +1,6 @@
 ---
-title: "Facturation énergétique des sites mobiles"
-subtitle: "Contrôle des factures et prévision de la consommation"
+title: "Projet Time Series I"
+subtitle: "Facturation énergétique des sites mobiles"
 author:
   - name: "Belgacem SMAALI"
     affiliation: "M1 MLSD"

@@ -144,6 +144,23 @@ Chaque prévision est donnée avec un intervalle à 80 % et à 95 %. Il est cons
 
 Nous jugeons un site peu fiable quand sa fin de série est ambiguë (dernière facture hors palier ou rupture récente) ou quand il est très bruité. Un site est très bruité quand son bruit est dans le quart supérieur des sites ordinaires (au-dessus de `r pct(fc$noise_threshold, 1)` par mois). Ce critère signale donc par construction environ un site ordinaire sur quatre. Sur le test ces sites se trompent nettement plus (`r pct(rel("unreliable", TRUE), 1)` d'erreur moyenne contre `r pct(rel("unreliable", FALSE), 1)` pour les autres sites). Pour une fin de série ambiguë l'erreur moyenne monte à `r pct(rel("end_anomaly", TRUE), 1)`. Un troisième critère prévu était l'erreur passée du site. Il n'apportait rien et nous l'avons retiré après lecture du test.
 
+```{r}
+#| include: false
+fs <- fc$figure_sites
+fiv <- fc$figure_iv
+n_out <- setNames(tapply(fiv$outside, fiv$site, sum)[fs], names(fs))
+stopifnot(n_out[c("seasonal", "typical", "widest")] == 0, n_out[["ambiguous"]] > 0)
+```
+
+La @fig-intervals montre ces intervalles pour quatre sites choisis par une règle : `r fs[["seasonal"]]` le gros site saisonnier ; `r fs[["typical"]]` le site ordinaire fiable dont l'intervalle de décembre a la largeur médiane ; `r fs[["widest"]]` le site ordinaire à l'intervalle le plus large ; `r fs[["ambiguous"]]` le site dont les deux scénarios de décembre diffèrent le plus. Les factures du test des trois premiers sites restent toutes dans l'intervalle à 95 %. L'intervalle de `r fs[["widest"]]` est pourtant démesuré pour une série aussi plate. Sa variabilité inclut les anomalies de 2019 (@fig-panel-examples). `r fs[["ambiguous"]]` monte puis redescend sur les mois de test et `r n_out[["ambiguous"]]` de ses factures sortent de l'intervalle à 95 %. Ce sont les écarts forts que la loi normale sous-estime.
+
+```{r}
+#| label: fig-intervals
+#| fig-cap: "Prévisions à un mois de quatre sites sur les mois de test et pour décembre 2021 (trait) avec leurs intervalles à 80 % (bleu foncé) et à 95 % (bleu clair). En gris : factures passées."
+#| fig-height: 5.5
+fig("forecast_intervals")
+```
+
 ## Prévision de décembre 2021
 
 ```{r}
