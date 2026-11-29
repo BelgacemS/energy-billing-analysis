@@ -156,7 +156,7 @@ stopifnot(nrow(dec) == length(unique(bills$site)), !anyNA(dec[c("forecast", "lo9
 # ---- Figure: intervals of four sites ------------------------------------------
 # Sites picked by rule: the seasonal big site, the ordinary reliable site with
 # the median interval width in December, the ordinary site with the widest one
-# and the site with two scenarios whose scenarios differ most.
+# and the site whose two scenarios differ most in ratio.
 iv_kept <- iv[iv$construction == construction, ]
 ord <- dec[dec$class != "big", ]
 width <- ord$hi95 / ord$lo95
